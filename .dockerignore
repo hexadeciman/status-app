@@ -1,0 +1,10 @@
+node_modules
+dist
+storybook-static
+.git
+.github
+.env
+.env.*
+public/config.js
+*.tsbuildinfo
+npm-debug.log*
