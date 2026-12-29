@@ -1,0 +1,96 @@
+name: Supabase keepalive
+
+on:
+  schedule:
+    # Daily at 06:17 UTC. Off the top of the hour so GitHub's scheduler is less
+    # likely to delay it, and daily so a single skipped run cannot let the
+    # 7-day inactivity window lapse.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Query keepalive table
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one row through the Data API
+        env:
+          SUPABASE_URL: ${{ secrets.STATUS_APP_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STATUS_APP_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "::error::Repository secret STATUS_APP_SUPABASE_URL is not set."
+            exit 1
+          fi
+          if [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
+            echo "::error::Repository secret STATUS_APP_SUPABASE_PUBLISHABLE_KEY is not set."
+            exit 1
+          fi
+
+          body="$(mktemp)"
+          code="$(curl -sS --retry 3 --retry-delay 15 --retry-all-errors \
+            -o "$body" -w '%{http_code}' \
+            "${SUPABASE_URL%/}/rest/v1/keepalive?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}")"
+          echo "HTTP ${code}: $(cat "$body")"
+
+          if [ "$code" != "200" ]; then
+            echo "::error::Keepalive query failed with HTTP ${code}."
+            exit 1
+          fi
+
+  restore:
+    name: Restore project if paused
+    needs: ping
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check project status and restore when paused
+        env:
+          SUPABASE_URL: ${{ secrets.STATUS_APP_SUPABASE_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+            echo "Ping failed, but SUPABASE_ACCESS_TOKEN is not set, so auto-restore is skipped."
+            exit 0
+          fi
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "::error::Repository secret STATUS_APP_SUPABASE_URL is not set."
+            exit 1
+          fi
+
+          ref="$(printf '%s' "${SUPABASE_URL%/}" | sed -E 's#^https?://([^.]+)\.supabase\.co.*$#\1#')"
+          case "$ref" in
+            ""|http*)
+              echo "::error::Could not derive the project ref from STATUS_APP_SUPABASE_URL. Use the https://<ref>.supabase.co URL."
+              exit 1
+              ;;
+          esac
+
+          api="https://api.supabase.com/v1/projects/${ref}"
+          status="$(curl -fsS -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" "$api" | jq -r '.status')"
+          echo "Project ${ref} status: ${status}"
+
+          case "$status" in
+            INACTIVE|PAUSED)
+              echo "Project is paused. Requesting restore..."
+              curl -fsS -X POST \
+                -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+                "$api/restore" >/dev/null
+              echo "Restore requested. The project usually comes back within a few minutes."
+              ;;
+            *)
+              echo "::error::Keepalive ping failed but project status is ${status}; nothing to restore. Check the ping step log."
+              exit 1
+              ;;
+          esac
