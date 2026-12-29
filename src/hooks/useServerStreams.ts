@@ -52,6 +52,7 @@ export function useServerStreams(session: Session) {
         };
 
         socket.onmessage = (event) => {
+          if (disposed) return;
           try {
             const payload = JSON.parse(event.data) as ServerStatusPayload;
             const receivedAt = Date.now();
@@ -69,7 +70,8 @@ export function useServerStreams(session: Session) {
 
                 return {
                   ...server,
-                  connection: payload.mode.live ? "online" : "offline",
+                  // Receiving metrics establishes connectivity; collection mode does not.
+                  connection: "online",
                   data: payload,
                   lastMessageAt: receivedAt,
                   error: null,

@@ -26,12 +26,12 @@ function server(overrides: Partial<ServerStatus> = {}, interval = 1): ServerStat
 }
 
 describe("getServerFreshness", () => {
-  it("allows a ten-second grace period at a one-second cadence", () => {
+  it("allows minute-spaced reports even when collection advertises a one-second cadence", () => {
     const status = server();
-    for (const age of [0, 1_000, 3_001, 9_999, 10_000]) {
+    for (const age of [0, 10_001, 59_999, 60_000, 120_000, 180_000]) {
       assert.equal(getServerFreshness(status, receivedAt + age), "live", `age ${age}ms`);
     }
-    assert.equal(getServerFreshness(status, receivedAt + 10_001), "stale");
+    assert.equal(getServerFreshness(status, receivedAt + 180_001), "stale");
   });
 
   it("allows three expected updates at a sixty-second cadence", () => {
@@ -40,6 +40,21 @@ describe("getServerFreshness", () => {
       assert.equal(getServerFreshness(status, receivedAt + age), "live", `age ${age}ms`);
     }
     assert.equal(getServerFreshness(status, receivedAt + 180_001), "stale");
+  });
+
+  it("continues reporting through successive minute-spaced updates in periodic collection mode", () => {
+    const status = server({}, 60);
+    status.data!.mode.live = false;
+    for (let minute = 0; minute < 10; minute++) {
+      status.lastMessageAt = receivedAt + minute * 60_000;
+      assert.equal(getServerFreshness(status, status.lastMessageAt + 59_999), "live");
+    }
+  });
+
+  it("honors slower reporting intervals beyond the minimum grace period", () => {
+    const status = server({}, 120);
+    assert.equal(getServerFreshness(status, receivedAt + 360_000), "live");
+    assert.equal(getServerFreshness(status, receivedAt + 360_001), "stale");
   });
 
   for (const connection of ["offline", "error", "connecting"] as const) {
@@ -70,17 +85,17 @@ describe("getServerFreshness", () => {
       const status = server();
       status.data!.timestamp = timestamp;
       assert.equal(getServerFreshness(status, receivedAt), "live", timestamp);
-      assert.equal(getServerFreshness(status, receivedAt + 10_001), "stale", timestamp);
+      assert.equal(getServerFreshness(status, receivedAt + 180_001), "stale", timestamp);
     }
   });
 
   for (const interval of [0, -1, NaN, Infinity, -Infinity, undefined, null, "60"]) {
-    it(`falls back to ten seconds for invalid interval ${String(interval)}`, () => {
+    it(`falls back to three minutes for invalid interval ${String(interval)}`, () => {
       // Malformed JSON values can reach the helper despite the declared payload type.
       const status = server();
       status.data!.mode.interval_seconds = interval as number;
-      assert.equal(getServerFreshness(status, receivedAt + 10_000), "live");
-      assert.equal(getServerFreshness(status, receivedAt + 10_001), "stale");
+      assert.equal(getServerFreshness(status, receivedAt + 180_000), "live");
+      assert.equal(getServerFreshness(status, receivedAt + 180_001), "stale");
     });
   }
 });

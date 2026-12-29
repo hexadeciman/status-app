@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, AlertTriangle, ArrowDown, Check, Cpu, HardDrive, LayoutGrid, LogOut, MemoryStick, Rows3, Server } from "lucide-react";
+import { AlertTriangle, ArrowDown, Check, Cpu, HardDrive, LayoutGrid, LogOut, MemoryStick, Rows3, Server } from "lucide-react";
 import { SummaryCard } from "./SummaryCard";
 import { ServerCard } from "./ServerCard";
 import { CompactDashboard } from "./CompactDashboard";
@@ -109,12 +109,6 @@ export function DashboardView({ servers, now = Date.now(), onSignOut, initialVie
               </div>
               <span className="hidden shrink-0 items-center gap-1 text-xs font-semibold sm:flex">View storage <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></span>
             </a>
-          )}
-          {unavailable.length > 0 && !waiting && (
-            <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
-              <Activity className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p><strong className="font-semibold">{unavailable.length} {unavailable.length === 1 ? "server needs" : "servers need"} a fresh update.</strong> Last-known readings are shown below and excluded from CPU and memory averages.</p>
-            </div>
           )}
           {allLive && !storageAlerts.length && (
             <div className="flex items-center gap-2 px-1 py-1 text-xs text-emerald-800">

@@ -11,7 +11,9 @@ export function getServerFreshness(server: ServerStatus, now: number) {
   if (server.connection !== "online") return server.connection;
   if (!server.data || server.lastMessageAt === null) return "connecting";
   const interval = server.data.mode.interval_seconds;
-  const staleAfter = Math.max(10_000, (Number.isFinite(interval) && interval > 0 ? interval : 1) * 3000);
+  // Periodic reporters can publish once a minute even when collection is faster.
+  // Allow three minutes before excluding an otherwise connected server.
+  const staleAfter = Math.max(180_000, (Number.isFinite(interval) && interval > 0 ? interval : 60) * 3000);
   return now - server.lastMessageAt > staleAfter ? "stale" : "live";
 }
 
