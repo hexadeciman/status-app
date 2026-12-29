@@ -29,7 +29,7 @@ secret**:
 | --- | --- |
 | `STATUS_APP_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
 | `STATUS_APP_SUPABASE_PUBLISHABLE_KEY` | The project's publishable (anon) key. **Never** the secret / `service_role` key. |
-| `SUPABASE_ACCESS_TOKEN` *(optional)* | A personal access token (`sbp_...`) from <https://supabase.com/dashboard/account/tokens>, used only for auto-restore. |
+| `SUPABASE_ACCESS_TOKEN` *(optional)* | A personal access token (`sbp_...`) from <https://supabase.com/dashboard/account/tokens>, used only to check project status and restore when paused. Account-wide secret: never commit it or put it in the app's runtime env. |
 
 If you keep the Supabase values as **environment** secrets under `production`
 instead of repository secrets, add `environment: production` to both jobs in
@@ -45,6 +45,17 @@ gh workflow run supabase-keepalive.yml
 
 A healthy run logs three lines like `Query 1/3 - HTTP 200: [{"id":1}]` in the
 `ping` job.
+
+To check the Management API token without waiting for a paused project, run the
+workflow manually with **verify_restore** checked:
+
+```sh
+gh workflow run supabase-keepalive.yml -R hexadeciman/status-app -f verify_restore=true
+```
+
+That runs the `restore` job in verify-only mode: it reads the project status
+with `SUPABASE_ACCESS_TOKEN` and logs `VERIFY_OK: token works, project status is
+ACTIVE_HEALTHY` (it never calls restore in this mode).
 
 ## How it works
 
@@ -62,9 +73,10 @@ A healthy run logs three lines like `Query 1/3 - HTTP 200: [{"id":1}]` in the
   with no activity for 60 days; re-enabling while the workflow is still active
   appears to reset that clock, but the behaviour is undocumented, so commit
   occasionally if the repo goes quiet. The step is non-fatal.
-- **`restore` (only if `ping` failed)** derives the project ref from
-  `STATUS_APP_SUPABASE_URL`, checks its status via the Management API, and if it
-  is `INACTIVE`/`PAUSED` calls `POST /v1/projects/{ref}/restore`. Without
+- **`restore` (only if `ping` failed, or when manually run with
+  `verify_restore`)** derives the project ref from `STATUS_APP_SUPABASE_URL`,
+  checks its status via the Management API, and if it is `INACTIVE`/`PAUSED`
+  calls `POST /v1/projects/{ref}/restore`. Without a real
   `SUPABASE_ACCESS_TOKEN` this job logs that auto-restore is skipped and exits
   cleanly; the failed `ping` still marks the run red on purpose so GitHub
   emails you.
