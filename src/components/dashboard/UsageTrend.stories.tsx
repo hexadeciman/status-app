@@ -16,6 +16,22 @@ type Story = StoryObj<typeof meta>;
 
 export const Static: Story = {};
 
+export const KnownInterval: Story = {
+  args: { intervalSeconds: 5 },
+};
+
+export const LowUsage: Story = {
+  args: { data: history.map((sample) => ({ ...sample, value: sample.value / 10 })) },
+};
+
+export const FullScale: Story = {
+  args: { data: [0, 25, 50, 75, 100, 75, 50, 25, 0].map((value) => ({ time: "12:00", value })) },
+};
+
+export const NarrowContainer: Story = {
+  render: (args) => <div className="flex w-28"><UsageTrend {...args} /></div>,
+};
+
 function StreamingTrend({ interval = 1000, growing = false }) {
   const [data, setData] = useState(() => growing ? history.slice(0, 2) : history);
   useEffect(() => {
@@ -26,7 +42,7 @@ function StreamingTrend({ interval = 1000, growing = false }) {
     }, interval);
     return () => window.clearInterval(timer);
   }, [interval]);
-  return <UsageTrend data={data} />;
+  return <UsageTrend data={data} intervalSeconds={interval / 1000} />;
 }
 
 // A spike should travel left intact, including when it exits the history.

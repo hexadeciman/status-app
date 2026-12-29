@@ -4,13 +4,13 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
+    --background: 210 24% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
     --muted: 214 32% 91%;
     --muted-foreground: 221 23% 43%;
-    --border: 214 28% 88%;
+    --border: 214 24% 89%;
     --input: 214 28% 88%;
     --ring: 142 71% 45%;
     --primary: 142 71% 45%;
@@ -25,10 +25,17 @@
 
   html {
     color-scheme: light;
+    scroll-padding-top: 1.5rem;
+    scrollbar-gutter: stable;
   }
 
   body {
     @apply min-h-screen bg-background font-sans text-foreground antialiased;
+  }
+
+  ::selection {
+    background: #d1fae5;
+    color: #064e3b;
   }
 }
 

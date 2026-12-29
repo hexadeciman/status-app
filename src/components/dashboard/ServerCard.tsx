@@ -2,44 +2,57 @@ import { Server } from "lucide-react";
 import { MetricTile } from "@/components/dashboard/MetricTile";
 import { MountedDrivesTable } from "@/components/dashboard/MountedDrivesTable";
 import { UsageTrend } from "@/components/dashboard/UsageTrend";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatTime } from "@/lib/utils";
+import { getServerFreshness, formatReceivedAge } from "@/lib/status";
 import type { ServerStatus } from "@/types/status";
 
 type ServerCardProps = {
   server: ServerStatus;
+  now?: number;
 };
 
-export function ServerCard({ server }: ServerCardProps) {
+export function ServerCard({ server, now = Date.now() }: ServerCardProps) {
   const { data } = server;
-  const isOnline = server.connection === "online";
+  const freshness = getServerFreshness(server, now);
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-5 md:px-7">
-        <div className="flex min-w-0 items-center gap-4">
-          <span className={`h-3 w-3 shrink-0 rounded-full ${isOnline ? "bg-emerald-500" : "bg-slate-300"}`} />
-          <Server className="h-8 w-8 shrink-0 text-slate-500" />
+    <Card id={`server-${server.config.id}`} className="scroll-mt-6 overflow-hidden rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border/70 px-5 py-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+            <Server className="h-5 w-5 text-slate-500" aria-hidden="true" />
+          </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl font-bold">{server.config.name}</h2>
-              <Badge tone={isOnline ? "healthy" : "neutral"} className="h-7">
-                {isOnline ? "Live" : server.connection}
-              </Badge>
+              <h3 className="min-w-0 max-w-full break-words text-base font-semibold tracking-tight text-slate-900">{server.config.name}</h3>
             </div>
-            <p className="mt-1 truncate text-sm text-muted-foreground">
-              Updated {data ? formatTime(data.timestamp) : "waiting for data"}
-            </p>
           </div>
         </div>
-        <UsageTrend data={server.cpuHistory} />
+        <p
+          className="pl-11 text-xs tabular-nums text-muted-foreground sm:pl-0"
+          title={server.lastMessageAt !== null ? `Received ${new Date(server.lastMessageAt).toLocaleString(undefined, { timeZoneName: "short" })}` : "No metrics received yet"}
+        >
+          {formatReceivedAge(server.lastMessageAt, now)}
+        </p>
       </div>
 
+      {data && freshness !== "live" && (
+        <p className="break-words border-b border-border/70 bg-slate-50/70 px-5 py-2 text-xs text-slate-600 sm:px-6">
+          Last-known readings
+          {server.connection === "error" && (
+            <span> · {server.error ?? "Connection failed. Waiting for the server to reconnect."}</span>
+          )}
+        </p>
+      )}
+
       {data ? (
-        <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_minmax(360px,1.45fr)] md:p-7">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <MetricTile title="CPU" value={data.cpu.used_percent} />
+        <div className="grid items-start gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-7">
+          <div className="grid min-w-0 grid-cols-3 gap-x-3" role="group" aria-label={`${server.config.name} resource usage`}>
+            <MetricTile title="CPU" value={data.cpu.used_percent}>
+              {server.cpuHistory.length >= 2
+                ? <UsageTrend data={server.cpuHistory} intervalSeconds={data.mode.interval_seconds} compact isLive={freshness === "live"} />
+                : <p className="text-[11px] text-muted-foreground">Collecting history</p>}
+            </MetricTile>
             <MetricTile
               title="RAM"
               value={data.ram.used_percent}
@@ -55,10 +68,12 @@ export function ServerCard({ server }: ServerCardProps) {
               availableGb={data.disk.available_gb}
             />
           </div>
-          <MountedDrivesTable drives={data.mounted_drives} />
+          <div className="min-w-0 border-t border-border/70 pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+            <MountedDrivesTable drives={data.mounted_drives} serverName={server.config.name} serverId={server.config.id} />
+          </div>
         </div>
       ) : (
-        <div className="grid min-h-56 place-items-center p-8 text-center text-muted-foreground">
+        <div className="grid min-h-36 place-items-center p-6 text-center text-sm text-muted-foreground">
           {server.error ?? "Connecting to live server metrics"}
         </div>
       )}

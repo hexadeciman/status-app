@@ -39,5 +39,3 @@ export const SUPABASE_PUBLISHABLE_KEY = requiredConfig(
 
 export const SERVER_CONFIGS: ServerConfig[] =
   runtimeConfig.serverConfigs ?? parseServerConfigs(import.meta.env.VITE_SERVER_CONFIGS);
-
-export const CRITICAL_USAGE_PERCENT = 90;

@@ -5,40 +5,45 @@ import { cn } from "@/lib/utils";
 
 type SummaryCardProps = {
   icon: LucideIcon;
-  value: number;
+  value: number | null;
   title: string;
   subtitle: string;
   suffix?: string;
   tone?: "healthy" | "warning" | "critical";
+  href?: string;
+  compact?: boolean;
 };
 
-export function SummaryCard({ icon: Icon, value, title, subtitle, suffix, tone = "healthy" }: SummaryCardProps) {
-  return (
-    <Card className="flex min-h-32 min-w-[260px] items-center justify-between p-5 md:min-w-0">
-      <div>
-        <AnimatedValue
-          value={value}
-          suffix={suffix}
-          className={cn(
-            "block text-3xl font-bold",
-            tone === "healthy" && "text-emerald-600",
-            tone === "warning" && "text-amber-600",
-            tone === "critical" && "text-red-600",
-          )}
-        />
-        <div className="mt-2 font-semibold">{title}</div>
-        <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>
+export function SummaryCard({ icon: Icon, value, title, subtitle, suffix, tone = "healthy", href, compact = false }: SummaryCardProps) {
+  const content = compact ? (
+    <div className="h-full px-4 py-3" title={subtitle}>
+      <div className="text-[11px] text-slate-500">{title}</div>
+      <div className={cn("mt-1 font-mono text-lg font-medium tabular-nums", tone === "warning" && "text-amber-800", tone === "critical" && "text-red-700")}>
+        {value === null ? "—" : `${value}${suffix ?? ""}`}
       </div>
-      <div
-        className={cn(
-          "grid h-16 w-16 shrink-0 place-items-center rounded-full",
-          tone === "healthy" && "bg-emerald-50 text-emerald-600",
-          tone === "warning" && "bg-amber-50 text-amber-600",
-          tone === "critical" && "bg-red-50 text-red-600",
-        )}
-      >
-        <Icon className="h-7 w-7" />
+      <span className="sr-only">{subtitle}</span>
+    </div>
+  ) : (
+    <Card className={cn(
+      "h-full rounded-xl p-4 shadow-none sm:px-5",
+      href && "transition-colors hover:border-amber-400 hover:bg-amber-50/40",
+    )}>
+      <div className="flex items-center justify-between gap-2 max-[359px]:min-h-10">
+        <div className="text-xs font-medium text-muted-foreground sm:text-sm">{title}</div>
+        <Icon aria-hidden="true" className={cn("h-4 w-4 shrink-0",
+          tone === "healthy" && "text-slate-400",
+          tone === "warning" && "text-amber-700",
+          tone === "critical" && "text-red-700",
+        )} />
       </div>
+      <div className={cn("mt-2 text-3xl font-semibold leading-none tracking-tight tabular-nums",
+        tone === "warning" && "text-amber-800",
+        tone === "critical" && "text-red-700",
+      )}>
+        {value === null ? <span>—</span> : <AnimatedValue value={value} suffix={suffix} />}
+      </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{subtitle}</p>
     </Card>
   );
+  return href ? <a href={href} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600">{content}</a> : content;
 }

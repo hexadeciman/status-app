@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { CRITICAL_USAGE_PERCENT, WARNING_USAGE_PERCENT } from "@/lib/status";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -20,8 +21,8 @@ export function formatTime(value: string | number | null | undefined) {
 }
 
 export function usageTone(percent: number) {
-  if (percent >= 90) return "critical";
-  if (percent >= 80) return "warning";
+  if (percent >= CRITICAL_USAGE_PERCENT) return "critical";
+  if (percent >= WARNING_USAGE_PERCENT) return "warning";
   return "healthy";
 }
 
