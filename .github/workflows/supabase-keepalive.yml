@@ -2,14 +2,16 @@ name: Supabase keepalive
 
 on:
   schedule:
-    # Daily at 06:17 UTC. Off the top of the hour so GitHub's scheduler is less
-    # likely to delay it, and daily so a single skipped run cannot let the
-    # 7-day inactivity window lapse.
-    - cron: "17 6 * * *"
+    # Every 4 hours at :23 UTC. Supabase's docs describe the bar as "a few user
+    # requests to the database each day", and community reports show that a
+    # single daily ping is borderline and that GitHub sometimes delays or skips
+    # scheduled runs. 6 runs x 3 queries = 18 real queries a day.
+    - cron: "23 */4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write # lets the first step re-enable this workflow on each run
 
 concurrency:
   group: supabase-keepalive
@@ -20,7 +22,17 @@ jobs:
     name: Query keepalive table
     runs-on: ubuntu-latest
     steps:
-      - name: Read one row through the Data API
+      - name: Keep this schedule enabled
+        # In a public repo, GitHub disables scheduled workflows after 60 days
+        # without repository activity. Re-enabling the workflow while it is
+        # still active appears to reset that clock (best effort; the behaviour
+        # is undocumented, so do not rely on it alone).
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable" >/dev/null
+
+      - name: Read one row three times through the Data API
         env:
           SUPABASE_URL: ${{ secrets.STATUS_APP_SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STATUS_APP_SUPABASE_PUBLISHABLE_KEY }}
@@ -35,18 +47,31 @@ jobs:
             exit 1
           fi
 
+          url="${SUPABASE_URL%/}/rest/v1/keepalive?select=id&limit=1"
           body="$(mktemp)"
-          code="$(curl -sS --retry 3 --retry-delay 15 --retry-all-errors \
-            -o "$body" -w '%{http_code}' \
-            "${SUPABASE_URL%/}/rest/v1/keepalive?select=id&limit=1" \
-            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}")"
-          echo "HTTP ${code}: $(cat "$body")"
+          for attempt in 1 2 3; do
+            if code="$(curl -sS --connect-timeout 10 --max-time 30 \
+              --retry 3 --retry-delay 15 --retry-all-errors \
+              -o "$body" -w '%{http_code}' \
+              "$url" \
+              -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_PUBLISHABLE_KEY}")"; then
+              echo "Query ${attempt}/3 - HTTP ${code}: $(cat "$body")"
+            else
+              echo "::error::Query ${attempt}/3 failed: could not reach ${url}."
+              exit 1
+            fi
 
-          if [ "$code" != "200" ]; then
-            echo "::error::Keepalive query failed with HTTP ${code}."
-            exit 1
-          fi
+            if [ "$code" != "200" ]; then
+              echo "::error::Query ${attempt}/3 failed with HTTP ${code}."
+              exit 1
+            fi
+            if ! jq -e 'length == 1 and .[0].id == 1' "$body" >/dev/null; then
+              echo "::error::Keepalive table did not return the expected row. Check the public.keepalive table and its RLS policy."
+              exit 1
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
 
   restore:
     name: Restore project if paused
@@ -87,7 +112,7 @@ jobs:
               curl -fsS -X POST \
                 -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
                 "$api/restore" >/dev/null
-              echo "Restore requested. The project usually comes back within a few minutes."
+              echo "Restore requested. The project usually comes back within a few minutes; the next run will confirm."
               ;;
             *)
               echo "::error::Keepalive ping failed but project status is ${status}; nothing to restore. Check the ping step log."
