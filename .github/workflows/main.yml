@@ -10,6 +10,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     environment: production
+    # Repo default for GITHUB_TOKEN is read-only; this job explicitly needs
+    # write access to push the version tag and create the GitHub release.
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
